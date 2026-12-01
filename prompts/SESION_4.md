@@ -6,7 +6,7 @@ Dos terminales en la raíz del repo. Preparación (una vez):
 uv run python herramientas/preparar.py 4
 ```
 
-**Terminal 1** (asistente): `claude --setting-sources project,local --strict-mcp-config`  
+**Terminal 1** (asistente): `claude --setting-sources project,local --strict-mcp-config --permission-mode manual`  
 **Terminal 2**: aquí corres los scripts.
 
 ## Ejercicio 1 · Construir el server

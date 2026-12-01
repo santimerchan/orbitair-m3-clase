@@ -71,7 +71,7 @@ def main() -> None:
     else:
         print("⚠ NO estás en modo mock: se usa la API real y los números van a cambiar (revisa ORBITAIR_MOCK en .env)")
     print(f"\nSesión {n} lista.")
-    print("  Terminal 1:  claude --setting-sources project,local --strict-mcp-config")
+    print("  Terminal 1:  claude --setting-sources project,local --strict-mcp-config --permission-mode manual")
     print("  Terminal 2:  aquí corres los scripts")
 
 
