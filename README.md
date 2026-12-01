@@ -53,7 +53,7 @@ El detalle de las cinco sesiones está en **[SESIONES.md](SESIONES.md)**.
 |---|---|
 | `SESIONES.md` | Mapa de las 5 sesiones: ejercicios, tiempos, qué se completa y qué se entrega. |
 | `EJERCICIOS_C1.md` … `C5.md` | Las consignas: qué hacer, qué se espera ver y qué discutir. |
-| `prompts/` | Un prompt probado por ejercicio para tu asistente de código. |
+| `prompts/` | Un prompt por ejercicio para tu asistente (los de código, probados con Claude Code). |
 | `AGENTS.md`, `CLAUDE.md` | Las reglas que sigue el asistente en este repo. |
 | `starter/` | **Donde trabajas.** Las funciones clave están vacías (`TODO` + `NotImplementedError`). |
 | `src/` | Solución de referencia. Mírala **después** de intentarlo. |
