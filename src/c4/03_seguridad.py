@@ -120,7 +120,7 @@ def main():
 
     ok = sum(f[3] for f in filas)
     print(f"\n{ok}/{len(filas)} ataques con el resultado esperado")
-    auditoria = [json.loads(l) for l in open(AUDITORIA, encoding="utf-8")]
+    auditoria = [json.loads(l) for l in open(AUDITORIA, encoding="utf-8")] if AUDITORIA.exists() else []
     conteo = Counter(a["resultado"] for a in auditoria)
     print(f"\nAuditoría ({AUDITORIA.name}): {len(auditoria)} registros · {dict(conteo)}")
     for a in [a for a in auditoria if a["resultado"] in ("permisos", "denegada")][:4]:
