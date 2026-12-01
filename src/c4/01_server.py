@@ -21,6 +21,7 @@ Guarda results/c4_server.md.
 """
 import json
 import sys
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parents[1]))
@@ -58,7 +59,12 @@ def main():
             print("  (iniciar_reembolso no aparece: el rol 'consulta' no la tiene → Ejercicio 3)\n")
 
         print("── tools/call consultar_vuelo {\"codigo_vuelo\": \"oa 1203\"}")
-        r = c.llamar("consultar_vuelo", {"codigo_vuelo": "oa 1203"})
+        try:
+            r = c.llamar("consultar_vuelo", {"codigo_vuelo": "oa 1203"})
+        except NotImplementedError:  # llamar() es del Ejercicio 2: acá se lee la respuesta cruda del protocolo
+            t0 = time.perf_counter()
+            r = c._rpc("call_tool", "consultar_vuelo", {"codigo_vuelo": "oa 1203"}).structured_content
+            c.llamadas.append(("consultar_vuelo", time.perf_counter() - t0))
         print(f"  → {json.dumps(r, ensure_ascii=False)}   ({c.llamadas[-1][1] * 1000:.0f} ms)\n")
 
         print("── resources/list")
