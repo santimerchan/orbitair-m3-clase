@@ -35,6 +35,7 @@ Abre **dos terminales** en la raíz del repo.
 1. Una vez, al empezar la sesión N: `uv run python herramientas/preparar.py N`
    (guarda tus cambios con `git stash`, cambia de rama y deja resueltas las sesiones anteriores).
 2. **Terminal 1:** `claude --setting-sources project,local --strict-mcp-config`
+   Claude Code en este repo solo lee y edita `starter/`: no ejecuta comandos ni abre `src/`.
 3. En cada ejercicio escribe `/sNeE` en la terminal 1 (por ejemplo `/s1e2`), revisa el cambio y apruébalo.
 4. **Terminal 2:** corre el script del ejercicio. Si el script no lo demuestra, no está terminado.
 

@@ -1,5 +1,5 @@
 {
   "permissions": {
-    "deny": ["Read(./.env)", "Read(./src/**)", "Edit(./src/**)", "Bash(uv run:*)"]
+    "deny": ["Read(./.env)", "Read(./src/**)", "Edit(./src/**)", "Bash"]
   }
 }
