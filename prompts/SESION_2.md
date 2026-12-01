@@ -1,50 +1,106 @@
-# Sesión 2 · Prompts para el asistente de código
+# Sesión 2 · LangGraph
 
-Antes de empezar: `uv run python starter/resolver_hasta.py 1`. Las reglas generales están en `AGENTS.md`.
+Dos terminales en la raíz del repo. Preparación (una vez):
+
+```bash
+uv run python herramientas/preparar.py 2
+```
+
+**Terminal 1** (asistente): `claude --setting-sources project,local --strict-mcp-config`  
+**Terminal 2**: aquí corres los scripts.
 
 ## Ejercicio 1 · Migrar el loop a un grafo
 
+En Claude Code escribe `/s2e1` (o pega este texto en tu asistente):
+
 ```text
-Sesión 2, Ejercicio 1. En starter/orbitair/grafo.py completa solo ruta_agente() y construir_grafo(), siguiendo los
-docstrings y usando los nodos que ya están resueltos. No completes abrir_checkpointer ni nodo_aprobacion.
-No abras src/. Al final corre `uv run starter/c2/01_migrar_a_langgraph.py` y confirma si la trayectoria es la
-misma que en la sesión 1 (13/13).
+Sesión 2, Ejercicio 1. En starter/orbitair/grafo.py completa solo ruta_agente() y construir_grafo(), siguiendo los docstrings y usando los nodos que ya están resueltos. No completes abrir_checkpointer ni nodo_aprobacion.
+Antes de editar, di en máximo 3 líneas qué vas a hacer. No ejecutes comandos: yo verifico en otra terminal.
+No abras src/. Al terminar, resume en máximo 3 líneas qué cambiaste.
 ```
+
+Verifica (terminal 2):
+
+```bash
+uv run starter/c2/01_migrar_a_langgraph.py
+uv run starter/c2/01_migrar_a_langgraph.py --mermaid
+```
+
+Opcional:
+
+- `uv run starter/c2/01_migrar_a_langgraph.py --id A-02`
 
 Plan B: `uv run python herramientas/plan_b.py 2 1`
 
 ## Ejercicio 2 · Checkpoints
 
+En Claude Code escribe `/s2e2` (o pega este texto en tu asistente):
+
 ```text
 Sesión 2, Ejercicio 2. En starter/orbitair/grafo.py completa solo abrir_checkpointer(), siguiendo su docstring.
-No abras src/. Al final corre en este orden: `uv run starter/c2/02_checkpoints.py`, luego con `--turno 1` y luego
-con `--turno 2`. Explícame qué sobrevivió entre los dos últimos procesos.
+Antes de editar, di en máximo 3 líneas qué vas a hacer. No ejecutes comandos: yo verifico en otra terminal.
+No abras src/. Al terminar, resume en máximo 3 líneas qué cambiaste.
 ```
+
+Verifica (terminal 2):
+
+```bash
+uv run starter/c2/02_checkpoints.py
+```
+
+Opcional:
+
+- `uv run starter/c2/02_checkpoints.py --turno 1`
+- `uv run starter/c2/02_checkpoints.py --turno 2`
 
 Plan B: `uv run python herramientas/plan_b.py 2 2`
 
 ## Ejercicio 3 · Human-in-the-loop
 
+En Claude Code escribe `/s2e3` (o pega este texto en tu asistente):
+
 ```text
-Sesión 2, Ejercicio 3. En starter/orbitair/grafo.py completa solo nodo_aprobacion(), siguiendo los 3 pasos del
-docstring. Nada con efectos puede ejecutarse antes de interrupt().
-No abras src/. Al final corre en este orden: `uv run starter/c2/03_human_in_the_loop.py`, luego con `--pausar` y
-luego con `--reanudar editar --monto 150`.
+Sesión 2, Ejercicio 3. En starter/orbitair/grafo.py completa solo nodo_aprobacion(), siguiendo los 3 pasos del docstring. Nada con efectos puede ejecutarse antes de interrupt().
+Antes de editar, di en máximo 3 líneas qué vas a hacer. No ejecutes comandos: yo verifico en otra terminal.
+No abras src/. Al terminar, resume en máximo 3 líneas qué cambiaste.
 ```
+
+Verifica (terminal 2):
+
+```bash
+uv run starter/c2/03_human_in_the_loop.py
+```
+
+Opcional:
+
+- `uv run starter/c2/03_human_in_the_loop.py --pausar`
+- `uv run starter/c2/03_human_in_the_loop.py --reanudar editar --monto 150`
+
+> `--reanudar` solo funciona después de `--pausar`.
 
 Plan B: `uv run python herramientas/plan_b.py 2 3`
 
-## Ejercicio 4 · Streaming de estados (no hay código por completar)
+## Ejercicio 4 · Streaming de estados
 
-```text
-Sesión 2, Ejercicio 4. No edites nada. Corre `uv run starter/c2/04_streaming.py`, luego con `--modo values` y
-luego con `--id A-11 --fallas`. Compara en una tabla qué emite cada modo y cuándo usar cada uno.
+No hay código por completar: se corre y se discute.
+
+Verifica (terminal 2):
+
+```bash
+uv run starter/c2/04_streaming.py
+uv run starter/c2/04_streaming.py --modo values
 ```
 
-## Ejercicio 5 · Debugging del grafo (diagnóstico)
+Opcional:
 
-```text
-Sesión 2, Ejercicio 5. No edites nada. Corre `uv run starter/c2/05_debug_grafo.py`. Con las aristas y la historia
-del estado, dime la causa del GraphRecursionError y por qué subir recursion_limit no lo arregla. Cita las líneas
-de salida que lo demuestran.
+- `uv run starter/c2/04_streaming.py --id A-11 --fallas`
+
+## Ejercicio 5 · Debugging del grafo
+
+No hay código por completar: se corre y se discute.
+
+Verifica (terminal 2):
+
+```bash
+uv run starter/c2/05_debug_grafo.py
 ```

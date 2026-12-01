@@ -8,23 +8,21 @@ que consulta los sistemas de OrbitAir (vuelos, valijas, reservas), combina el da
 falta, inicia un trámite, con una persona aprobando lo que tiene efectos. Se construye sesión a sesión:
 loop a mano → LangGraph → multiagente → MCP → trazabilidad y evals.
 
-Trabajamos como se trabaja hoy: con un **asistente de código agéntico** (Cursor o Claude Code). Tú especificas,
-revisas el cambio y lo verificas con un script.
+Trabajamos como se trabaja hoy, con un **asistente de código agéntico** en la terminal (Claude Code). Tú
+especificas, revisas el cambio y lo verificas corriendo un script.
 
 ## Empezar (5 minutos)
 
-Necesitas [`git`](https://git-scm.com/), [`uv`](https://docs.astral.sh/uv/) y Cursor o Claude Code.
+Necesitas [`git`](https://git-scm.com/), [`uv`](https://docs.astral.sh/uv/) y
+[Claude Code](https://claude.com/claude-code). El editor o IDE es el que prefieras.
 
 ```bash
 git clone https://github.com/santimerchan/orbitair-m3-clase.git
 cd orbitair-m3-clase
-git switch clase-1
-uv sync                      # crea .venv e instala las dependencias
-cp .env.example .env         # trae ORBITAIR_MOCK=1: no necesitas API key
-uv run src/c1/02_loop_react.py --id A-01     # prueba: debe decir "Trayectoria correcta en 1/1"
+uv run python herramientas/preparar.py 1
 ```
 
-La primera corrida descarga un tokenizador, así que necesita internet.
+Ese comando instala todo, crea el `.env` en modo mock y hace una prueba. La primera vez necesita internet.
 
 **Modo mock** (`ORBITAIR_MOCK=1`): el "modelo" es un guion determinista. Sirve para ver cada mecanismo con
 resultados reproducibles y sin costo; no sirve para juzgar la calidad del agente. Para usar un modelo real, pon tu
@@ -32,11 +30,15 @@ resultados reproducibles y sin costo; no sirve para juzgar la calidad del agente
 
 ## Cómo seguir cada sesión
 
-1. `git switch clase-N`
-2. `uv sync` y, desde la sesión 2, `uv run python starter/resolver_hasta.py N-1` (deja resueltas las anteriores).
-3. Abre `prompts/SESION_N.md`, pega el prompt del ejercicio en tu asistente, revisa el plan y el diff.
-4. Corre el script del ejercicio. Si el script no lo demuestra, no está terminado.
-5. Al final: `git add starter && git commit -m "Sesión N"`.
+Abre **dos terminales** en la raíz del repo.
+
+1. Una vez, al empezar la sesión N: `uv run python herramientas/preparar.py N`
+   (guarda tus cambios con `git stash`, cambia de rama y deja resueltas las sesiones anteriores).
+2. **Terminal 1:** `claude --setting-sources project,local --strict-mcp-config`
+3. En cada ejercicio escribe `/sNeE` en la terminal 1 (por ejemplo `/s1e2`), revisa el cambio y apruébalo.
+4. **Terminal 2:** corre el script del ejercicio. Si el script no lo demuestra, no está terminado.
+
+Los comandos de cada ejercicio están en `prompts/SESION_N.md`. ¿Usas otro asistente? Pega allí el texto del prompt.
 
 **¿Te quedaste atrás o algo no funciona?** Deja resueltos los ejercicios 1 a E de la sesión N (guarda copia de tu
 versión):
@@ -53,11 +55,13 @@ El detalle de las cinco sesiones está en **[SESIONES.md](SESIONES.md)**.
 |---|---|
 | `SESIONES.md` | Mapa de las 5 sesiones: ejercicios, tiempos, qué se completa y qué se entrega. |
 | `EJERCICIOS_C1.md` … `C5.md` | Las consignas: qué hacer, qué se espera ver y qué discutir. |
-| `prompts/` | Un prompt por ejercicio para tu asistente (los de código, probados con Claude Code). |
+| `prompts/` | Por sesión: preparación, prompt y comandos de cada ejercicio. |
 | `AGENTS.md`, `CLAUDE.md` | Las reglas que sigue el asistente en este repo. |
 | `starter/` | **Donde trabajas.** Las funciones clave están vacías (`TODO` + `NotImplementedError`). |
 | `src/` | Solución de referencia. Mírala **después** de intentarlo. |
+| `herramientas/preparar.py` | Deja el repo listo para una sesión. |
 | `herramientas/plan_b.py` | Resuelve un ejercicio puntual en `starter/`. |
+| `.claude/commands/` | Los comandos `/sNeE` de Claude Code. |
 | `corpus/` | Políticas de OrbitAir (equipaje, tarifas, reembolsos). |
 | `data/` | Base de operaciones mock y consultas etiquetadas. |
 | `results/` | Salidas que generan los scripts (no se versiona). |
