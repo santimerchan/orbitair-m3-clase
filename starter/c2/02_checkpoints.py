@@ -94,7 +94,10 @@ def parte_c() -> None:
               f"{len(v.get('mensajes', [])):>8} {v.get('pasos', 0):>9}  {snap.config['configurable']['checkpoint_id']}")
 
     # Time travel: volver al checkpoint en el que el próximo nodo era 'herramientas' por primera vez.
-    destino = next(s for s in reversed(historia) if s.next == ("herramientas",))
+    destino = next((s for s in reversed(historia) if s.next == ("herramientas",)), None)
+    if destino is None:
+        print("\n── Esta vez el modelo respondió sin usar herramientas: no hay punto al cual volver. Vuelve a correr.")
+        return
     print(f"\n── Time travel: volver a correr desde step {destino.metadata['step']} (antes de ejecutar "
           f"{[tc['function']['name'] for tc in destino.values['mensajes'][-1]['tool_calls']]})")
     final = grafo.invoke(None, destino.config)      # None = no agregar input: continuar desde ese punto

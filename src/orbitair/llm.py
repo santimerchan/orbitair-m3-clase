@@ -36,7 +36,7 @@ MOCK = os.getenv("ORBITAIR_MOCK", "0") == "1"
 # En mock el nombre sólo sirve para estimar tokens y costo (los números de las guías salen de gpt-4.1-mini).
 # Con la API real el modelo por defecto es uno chico y barato; se cambia con OPENAI_MODEL_REAL.
 MODELO = (os.getenv("OPENAI_MODEL", "gpt-4.1-mini") if MOCK
-          else os.getenv("OPENAI_MODEL_REAL", "gpt-5.6-luna"))
+          else os.getenv("OPENAI_MODEL_REAL", "gpt-6-luna"))
 
 
 class ErrorDeAPI(Exception):
