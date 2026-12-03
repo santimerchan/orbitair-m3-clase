@@ -33,7 +33,10 @@ from .pricing import cost_usd
 load_dotenv()
 
 MOCK = os.getenv("ORBITAIR_MOCK", "0") == "1"
-MODELO = os.getenv("OPENAI_MODEL", "gpt-4.1-mini")
+# En mock el nombre sólo sirve para estimar tokens y costo (los números de las guías salen de gpt-4.1-mini).
+# Con la API real el modelo por defecto es uno chico y barato; se cambia con OPENAI_MODEL_REAL.
+MODELO = (os.getenv("OPENAI_MODEL", "gpt-4.1-mini") if MOCK
+          else os.getenv("OPENAI_MODEL_REAL", "gpt-5.6-luna"))
 
 
 class ErrorDeAPI(Exception):
@@ -162,8 +165,12 @@ def _completar_con_tools(mensajes: list[dict], tools: list[dict] | None = None, 
         _cliente = OpenAI()
     kwargs = {"tools": tools, "tool_choice": tool_choice} if tools else {}
     t0 = time.perf_counter()
-    r = _cliente.chat.completions.create(model=MODELO, temperature=temperature, max_tokens=max_tokens,
-                                         messages=mensajes, **kwargs)
+    if MODELO.startswith(("gpt-5", "gpt-6")):
+        # Modelos con razonamiento: en Chat Completions las herramientas van con reasoning_effort="none".
+        ajustes = {"max_completion_tokens": max_tokens, "reasoning_effort": "none"}
+    else:
+        ajustes = {"max_tokens": max_tokens, "temperature": temperature}
+    r = _cliente.chat.completions.create(model=MODELO, messages=mensajes, **ajustes, **kwargs)
     m = r.choices[0].message
     tcs = [ToolCall(tc.id, tc.function.name, _parsear(tc.function.arguments), tc.function.arguments)
            for tc in m.tool_calls or []]
