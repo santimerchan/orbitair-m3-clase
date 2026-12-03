@@ -35,6 +35,7 @@ PASAJERO, NOMBRE = "P-1001", "Lucía Fernández"
 CONSULTA = "Me cancelaron el vuelo de la reserva M4TR88. Quiero el reembolso."
 DB_HITL = RESULTS / "c2_hitl.db"
 THREAD = "reembolso-M4TR88"
+CONFIRMACION = "Sí, confirmo. Inicien el reembolso ahora."
 CFG = ConfigAgente(herramientas=HERRAMIENTAS_C2)
 
 
@@ -69,13 +70,30 @@ def reanudar(grafo, cfg: dict, tipo: str, monto: float) -> None:
     print(f"   → {final['respuesta']}\n")
 
 
+def pedir_reembolso(grafo, cfg: dict) -> bool:
+    """Corre hasta la pausa. Con un modelo real puede pasar que primero responda sin proponer el reembolso:
+    se muestra lo que dijo y la pasajera confirma en el mismo thread. Devuelve False si nunca hubo pausa."""
+    grafo.invoke(entrada_turno(CONSULTA, PASAJERO, NOMBRE), cfg)
+    for _ in range(2):
+        estado = grafo.get_state(cfg)
+        if estado.interrupts:
+            return True
+        dicho = " ".join((estado.values.get("respuesta") or "").split())
+        print(f"   [sin pausa] esta vez el modelo no propuso el reembolso. Respondió: {dicho[:220]}…")
+        print(f"   pasajera (mismo thread): {CONFIRMACION}")
+        grafo.invoke(entrada_turno(CONFIRMACION, PASAJERO, NOMBRE), cfg)
+    return bool(grafo.get_state(cfg).interrupts)
+
+
 def tres_supervisores() -> None:
     grafo = construir_grafo(CFG, checkpointer=abrir_checkpointer("memoria"))
     for tipo in ("aprobar", "editar", "rechazar"):
         operaciones.reiniciar_db()
         cfg = {"configurable": {"thread_id": f"{tipo}-{uuid.uuid4().hex[:6]}"}}
         print(f"── Supervisor que va a {tipo.upper()}")
-        grafo.invoke(entrada_turno(CONSULTA, PASAJERO, NOMBRE), cfg)
+        if not pedir_reembolso(grafo, cfg):
+            print("   El modelo no llegó a proponer el reembolso: no hay nada que aprobar. Vuelve a correr el script.\n")
+            continue
         mostrar_pausa(grafo.get_state(cfg))
         reanudar(grafo, cfg, tipo, 206.0)
 
@@ -92,7 +110,8 @@ def main():
             Path(f"{DB_HITL}{sufijo}").unlink(missing_ok=True)
         grafo = construir_grafo(CFG, checkpointer=abrir_checkpointer("sqlite", DB_HITL))
         cfg = {"configurable": {"thread_id": THREAD}}
-        grafo.invoke(entrada_turno(CONSULTA, PASAJERO, NOMBRE), cfg)
+        if not pedir_reembolso(grafo, cfg):
+            sys.exit("El modelo no llegó a proponer el reembolso. Vuelve a correr con --pausar.")
         mostrar_pausa(grafo.get_state(cfg))
         print(f"\n   El proceso termina acá. El estado quedó en {DB_HITL.name} (thread {THREAD}).")
         print("   Retomar: python src/c2/03_human_in_the_loop.py --reanudar aprobar|editar|rechazar")
