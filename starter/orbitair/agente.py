@@ -145,12 +145,14 @@ class ReglasDeParada:
         "repetida": alguna firma aparece `max_repeticiones` veces o más (el modelo pide lo mismo esperando
         un resultado distinto). Se evalúa ANTES de cada llamada al LLM.
         """
-        # TODO (Ejercicio 3), en este orden:
-        # 1. e.pasos >= self.max_pasos                                       → "max_pasos"
-        # 2. la firma más repetida (Counter(e.firmas)) aparece >= max_repeticiones veces → "repetida"
-        # 3. e.costo_usd >= self.max_usd                                     → "presupuesto"
-        # 4. e.segundos >= self.max_segundos                                 → "tiempo"
-        # Provisorio hasta el Ejercicio 3: ninguna regla (sólo el fusible del Agente frena el loop).
+        if e.pasos >= self.max_pasos:
+            return "max_pasos"
+        if e.firmas and Counter(e.firmas).most_common(1)[0][1] >= self.max_repeticiones:
+            return "repetida"
+        if e.costo_usd >= self.max_usd:
+            return "presupuesto"
+        if e.segundos >= self.max_segundos:
+            return "tiempo"
         return None
 
 
@@ -217,14 +219,26 @@ class Agente:
                 mensajes.append({"role": "assistant", "content": respuesta})
             return Resultado(pregunta, respuesta, parada, pasos, mensajes, time.perf_counter() - t0, cierre)
 
-        # TODO: el loop (los 5 pasos del docstring). Esqueleto:
-        # while True:
-        #     estado = EstadoLoop(len(pasos), <costo acumulado de los pasos>, time.perf_counter() - t0, firmas)
-        #     motivo = self.reglas.evaluar(estado) or ("fusible" if len(pasos) >= self.fusible else None)
-        #     if motivo: cerrar con self.cerrar(mensajes, motivo) y devolver fin(c.texto, motivo, c)
-        #     r = self.llamar_llm(mensajes) → Paso(len(pasos) + 1, r) a `pasos`, r.mensaje a `mensajes`
-        #     sin r.tool_calls → return fin(r.texto, "respuesta")
-        #     por cada tc: res = self.ejecutar(tc) → Accion, firmas.append(tc.firma),
-        #                  mensajes.append(mensaje_tool(tc.id, res.contenido))
-        #     si algún res.error_duro → return fin(DERIVACION, "error_duro")
-        raise NotImplementedError("Ejercicio 2: el loop ReAct")
+        while True:
+            estado = EstadoLoop(len(pasos), sum(p.llm.costo_usd for p in pasos), time.perf_counter() - t0, firmas)
+            motivo = self.reglas.evaluar(estado) or ("fusible" if len(pasos) >= self.fusible else None)
+            if motivo:
+                c = self.cerrar(mensajes, motivo)
+                return fin(c.texto, motivo, c)
+
+            r = self.llamar_llm(mensajes)
+            paso = Paso(len(pasos) + 1, r)
+            pasos.append(paso)
+            mensajes.append(r.mensaje)
+            if not r.tool_calls:
+                return fin(r.texto, "respuesta")
+
+            duro = False
+            for tc in r.tool_calls:
+                res = self.ejecutar(tc)
+                paso.acciones.append(Accion(tc, res))
+                firmas.append(tc.firma)
+                mensajes.append(mensaje_tool(tc.id, res.contenido))
+                duro = duro or res.error_duro is not None
+            if duro:
+                return fin(DERIVACION, "error_duro")

@@ -78,8 +78,11 @@ class ResultadoTool:
 # ---------------------------------------------------------------------------
 def clasificar_error(e: Exception) -> str:
     """REINTENTAR, INFORMAR_AL_MODELO o ABORTAR, según el tipo de error (ver la tabla del docstring)."""
-    # TODO: ErrorTransitorio → REINTENTAR · ErrorDeEntrada → INFORMAR_AL_MODELO · cualquier otro → ABORTAR
-    raise NotImplementedError("Ejercicio 4: clasificar el error")
+    if isinstance(e, ErrorTransitorio):
+        return REINTENTAR
+    if isinstance(e, ErrorDeEntrada):
+        return INFORMAR_AL_MODELO
+    return ABORTAR          # ErrorDuro y cualquier error desconocido: fail closed
 
 
 # ---------------------------------------------------------------------------
@@ -94,20 +97,22 @@ def ejecutar_con_triage(fn: Callable[[], dict], max_reintentos: int = 2, espera_
     - INFORMAR_AL_MODELO: ok=False y contenido {"error": str(e), "tipo": "entrada"}.
     - ABORTAR: ok=False, contenido {"error": "..."} SIN detalles y `error_duro` = la excepción.
     """
-    # TODO (Ejercicio 4): reemplazar la versión provisoria de abajo por el triage del docstring.
-    # for n in range(max_reintentos + 1):
-    #     try: contenido = fn() → registrar Intento(n + 1, None) → ResultadoTool(True, contenido,
-    #          REINTENTAR if n else None, intentos)
-    #     except Exception as e:
-    #         decision = clasificar_error(e)
-    #         - REINTENTAR y n < max_reintentos: Intento(n + 1, error, espera), dormir(espera_base_s * 2 ** n), continue
-    #         - INFORMAR_AL_MODELO: ResultadoTool(False, {"error": str(e), "tipo": "entrada"}, decision, intentos)
-    #         - ABORTAR, o REINTENTAR sin intentos (→ ErrorDelSistema): ResultadoTool(False, {"error": "No se pudo
-    #           completar la operación."}, ABORTAR, intentos, <el error duro>)
-    #
-    # Provisorio (Ejercicios 1-3): SIN triage, cualquier error vuelve al modelo como texto.
-    try:
-        return ResultadoTool(True, fn(), None, [Intento(1, None)])
-    except Exception as e:  # noqa: BLE001
-        return ResultadoTool(False, {"error": f"{type(e).__name__}: {e}"}, INFORMAR_AL_MODELO,
-                             [Intento(1, f"{type(e).__name__}: {e}")])
+    intentos: list[Intento] = []
+    for n in range(max_reintentos + 1):
+        try:
+            contenido = fn()
+            intentos.append(Intento(n + 1, None))
+            return ResultadoTool(True, contenido, REINTENTAR if n else None, intentos)
+        except Exception as e:  # noqa: BLE001 — el triage es justamente decidir qué hacer con CUALQUIER error
+            decision = clasificar_error(e)
+            if decision == REINTENTAR and n < max_reintentos:
+                espera = espera_base_s * 2 ** n
+                intentos.append(Intento(n + 1, f"{type(e).__name__}: {e}", espera))
+                dormir(espera)
+                continue
+            intentos.append(Intento(n + 1, f"{type(e).__name__}: {e}"))
+            if decision == INFORMAR_AL_MODELO:
+                return ResultadoTool(False, {"error": str(e), "tipo": "entrada"}, decision, intentos)
+            duro = e if decision == ABORTAR else ErrorDelSistema(f"sin respuesta tras {n + 1} intentos: {e}")
+            return ResultadoTool(False, {"error": "No se pudo completar la operación."}, ABORTAR, intentos, duro)
+    raise AssertionError("inalcanzable")
