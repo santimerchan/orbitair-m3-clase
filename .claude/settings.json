@@ -1,5 +1,9 @@
 {
   "permissions": {
-    "deny": ["Read(./.env)", "Read(./src/**)", "Edit(./src/**)", "Bash"]
+    "deny": [
+      "Read(./.env)", "Read(./src/**)", "Edit(./src/**)",
+      "Bash(*.env*)", "Bash(*src/*)"
+    ],
+    "ask": ["Bash"]
   }
 }

@@ -51,14 +51,14 @@ def spec_consultar_vuelo() -> dict:
     Argumentos: `codigo_vuelo` (string, requerido) y `fecha` (string AAAA-MM-DD, opcional).
     La descripción tiene que decir cuándo usarla y qué devuelve.
     """
-    # TODO:
-    # return _spec(
-    #     "consultar_vuelo",
-    #     "<qué devuelve (estado, horarios, demora, causa) y CUÁNDO usarla>",
-    #     {"codigo_vuelo": {"type": "string", "description": "<formato, con un ejemplo>"},
-    #      "fecha": {"type": "string", "description": "<formato; cuándo omitirla>"}},
-    #     ["codigo_vuelo"])
-    raise NotImplementedError("Ejercicio 1: especificación de consultar_vuelo")
+    return _spec(
+        "consultar_vuelo",
+        "Estado actual de un vuelo de OrbitAir: estado (programado, demorado, cancelado, en vuelo, aterrizado), "
+        "horario programado y estimado, minutos de demora y causa. Usarla siempre que el pasajero pregunte por un "
+        "vuelo concreto, antes de responder sobre demoras, cancelaciones o derechos que dependan del vuelo.",
+        {"codigo_vuelo": {"type": "string", "description": "Código del vuelo: 'OA' + 4 dígitos, ej. OA1203."},
+         "fecha": {"type": "string", "description": "Fecha del vuelo AAAA-MM-DD. Omitir si el pasajero no la dice."}},
+        ["codigo_vuelo"])
 
 
 def specs_c1() -> dict[str, dict]:
@@ -135,11 +135,13 @@ def ejecutar_tool(nombre: str, argumentos: dict, ctx: Contexto, permitidas: list
     Los errores de la implementación (ErrorDeEntrada, ErrorDePermisos...) se propagan: los clasifica el
     triage (orbitair/errores.py, Ejercicio 4).
     """
-    # TODO:
-    # 1. Si `nombre` no está en `permitidas` o en IMPLEMENTACIONES → raise ErrorDeEntrada(...) con las disponibles.
-    # 2. `fn, aceptados, usa_pasajero = IMPLEMENTACIONES[nombre]`.
-    #    Argumentos que sobran (set(argumentos) - aceptados) → raise ErrorDeEntrada(...).
-    #    (Así se rechaza un `pasajero_id` que proponga el modelo.)
-    # 3. Llamar fn(**argumentos), agregando pasajero_id=ctx.pasajero_id si `usa_pasajero`.
-    #    Un TypeError (falta un argumento requerido) → raise ErrorDeEntrada(...) from None.
-    raise NotImplementedError("Ejercicio 1: validar y ejecutar la herramienta propuesta")
+    if nombre not in permitidas or nombre not in IMPLEMENTACIONES:
+        raise ErrorDeEntrada(f"La herramienta '{nombre}' no existe. Disponibles: {', '.join(permitidas)}.")
+    fn, aceptados, usa_pasajero = IMPLEMENTACIONES[nombre]
+    sobrantes = set(argumentos) - aceptados
+    if sobrantes:
+        raise ErrorDeEntrada(f"'{nombre}' no acepta los argumentos {sorted(sobrantes)}. Acepta: {sorted(aceptados)}.")
+    try:
+        return fn(**argumentos, **({"pasajero_id": ctx.pasajero_id} if usa_pasajero else {}))
+    except TypeError as e:          # falta un argumento requerido
+        raise ErrorDeEntrada(f"Llamada inválida a '{nombre}': {e}") from None

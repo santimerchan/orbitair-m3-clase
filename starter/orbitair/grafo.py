@@ -178,10 +178,12 @@ def ruta_herramientas(s: EstadoAgente) -> str:
 def ruta_agente(s: EstadoAgente) -> str:
     """"fin" si el modelo respondió sin pedir herramientas; "aprobacion" si alguna de las tool_calls
     pendientes es SENSIBLE (iniciar_reembolso); si no, "herramientas"."""
-    # TODO:
-    # pendientes = tool_calls_pendientes(s["mensajes"])
-    # sin pendientes → "fin" · alguna con .nombre en SENSIBLES → "aprobacion" · si no → "herramientas"
-    raise NotImplementedError("Ejercicio 1: ruta después del nodo agente")
+    pendientes = tool_calls_pendientes(s["mensajes"])
+    if not pendientes:
+        return "fin"
+    if any(tc.nombre in SENSIBLES for tc in pendientes):
+        return "aprobacion"
+    return "herramientas"
 
 
 # ---------------------------------------------------------------------------
@@ -203,16 +205,20 @@ def construir_grafo(cfg: ConfigAgente | None = None, checkpointer=None, con_cont
     cfg = cfg or ConfigAgente()
     nodos = crear_nodos(cfg)
     g = StateGraph(EstadoAgente)
-    # TODO:
-    # 1. g.add_node(nombre, fn) por cada nodo de `nodos` (con_control=False: sin "control" ni "cierre").
-    # 2. entrada = "control" (o "agente" si con_control=False) → g.add_edge(START, entrada).
-    # 3. con_control: g.add_conditional_edges("control", ruta_control, {"agente": "agente", "cierre": "cierre"})
-    #    y g.add_edge("cierre", END).
-    # 4. g.add_conditional_edges("agente", ruta_agente, {"herramientas": ..., "aprobacion": ..., "fin": END}).
-    # 5. g.add_edge("aprobacion", "herramientas").
-    # 6. g.add_conditional_edges("herramientas", ruta_herramientas, {"control": entrada, "escalar": "escalar"}).
-    # 7. g.add_edge("escalar", END) y return g.compile(checkpointer=checkpointer).
-    raise NotImplementedError("Ejercicio 1: armar el grafo")
+    for nombre, fn in nodos.items():
+        if con_control or nombre not in ("control", "cierre"):
+            g.add_node(nombre, fn)
+    entrada = "control" if con_control else "agente"
+    g.add_edge(START, entrada)
+    if con_control:
+        g.add_conditional_edges("control", ruta_control, {"agente": "agente", "cierre": "cierre"})
+        g.add_edge("cierre", END)
+    g.add_conditional_edges("agente", ruta_agente,
+                            {"herramientas": "herramientas", "aprobacion": "aprobacion", "fin": END})
+    g.add_edge("aprobacion", "herramientas")
+    g.add_conditional_edges("herramientas", ruta_herramientas, {"control": entrada, "escalar": "escalar"})
+    g.add_edge("escalar", END)
+    return g.compile(checkpointer=checkpointer)
 
 
 # ---------------------------------------------------------------------------
@@ -222,12 +228,13 @@ def abrir_checkpointer(tipo: str = "memoria", path: Path = RESULTS / "c2_checkpo
     """"memoria": `InMemorySaver()` (vive lo que vive el proceso).
     "sqlite": `SqliteSaver` sobre `sqlite3.connect(path, check_same_thread=False)` (sobrevive al proceso).
     """
-    # TODO:
-    # "memoria" → InMemorySaver()
-    # "sqlite"  → from langgraph.checkpoint.sqlite import SqliteSaver; crear la carpeta de `path`;
-    #             SqliteSaver(sqlite3.connect(path, check_same_thread=False))
-    # otro      → ValueError
-    raise NotImplementedError("Ejercicio 2: checkpointer")
+    if tipo == "memoria":
+        return InMemorySaver()
+    if tipo == "sqlite":
+        from langgraph.checkpoint.sqlite import SqliteSaver
+        path.parent.mkdir(exist_ok=True)
+        return SqliteSaver(sqlite3.connect(path, check_same_thread=False))
+    raise ValueError(f"checkpointer desconocido: {tipo}")
 
 
 # ---------------------------------------------------------------------------
@@ -248,12 +255,16 @@ def nodo_aprobacion(s: EstadoAgente) -> dict:
     Ojo: al reanudar, el nodo se ejecuta DE NUEVO desde el principio; todo lo que esté antes de
     `interrupt` tiene que poder repetirse sin efectos.
     """
-    # TODO (los 3 pasos del docstring):
-    # tc = <la tool_call sensible pendiente>
-    # consulta = <el último mensaje "user">
-    # decision = interrupt({"herramienta": ..., "argumentos": ..., "pasajero_id": ..., "consulta": ...,
-    #                       "tool_call_id": tc.id})
-    # "editar"   → return {"overrides": {**s.get("overrides", {}), tc.id: {**tc.argumentos, **decision["argumentos"]}}}
-    # "rechazar" → return {"mensajes": [mensaje_tool(tc.id, {"rechazado": True, "detalle": "..."})]}
-    # "aprobar"  → return {}
-    raise NotImplementedError("Ejercicio 3: human-in-the-loop")
+    tc = next(t for t in tool_calls_pendientes(s["mensajes"]) if t.nombre in SENSIBLES)
+    consulta = next(m["content"] for m in reversed(s["mensajes"]) if m["role"] == "user")
+    decision = interrupt({"herramienta": tc.nombre, "argumentos": tc.argumentos, "pasajero_id": s["pasajero_id"],
+                          "consulta": consulta, "tool_call_id": tc.id})
+    tipo = decision.get("decision")
+    if tipo == "editar":
+        return {"overrides": {**s.get("overrides", {}), tc.id: {**tc.argumentos, **decision.get("argumentos", {})}}}
+    if tipo == "rechazar":
+        motivo = decision.get("motivo", "sin motivo informado")
+        return {"mensajes": [mensaje_tool(tc.id, {
+            "rechazado": True, "detalle": f"Un supervisor no aprobó {tc.nombre.replace('_', ' ')} ({motivo}). "
+                                          f"El centro de atención se va a contactar con el pasajero."})]}
+    return {}
