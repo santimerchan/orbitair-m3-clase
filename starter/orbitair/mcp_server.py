@@ -90,9 +90,9 @@ def sesion_desde_entorno() -> Sesion:
 def herramientas_permitidas(rol: str) -> list[str]:
     """"consulta": las tres de lectura. "reembolsos": las de lectura que usa ese dominio (consultar_vuelo,
     consultar_reserva) + iniciar_reembolso. Cualquier otro rol: ninguna (fail closed)."""
-    # TODO (Ejercicio 3): un dict rol → lista de tools; rol desconocido → [] (fail closed).
-    # Provisorio hasta el Ejercicio 3: todos los roles ven todas las tools (TODAS).
-    return list(TODAS)
+    permisos = {"consulta": ["consultar_vuelo", "rastrear_valija", "consultar_reserva"],
+                "reembolsos": ["consultar_vuelo", "consultar_reserva", "iniciar_reembolso"]}
+    return permisos.get(rol, [])
 
 
 # ---------------------------------------------------------------------------
@@ -119,19 +119,29 @@ def ejecutar_auditado(sesion: Sesion, herramienta: str, argumentos: dict, fn: Ca
        cualquier otra → "[sistema] el sistema no está disponible".
     4. Auditar "ok" o el tipo de error, y devolver el resultado.
     """
-    # TODO (Ejercicio 3), en este orden:
-    # 1. herramienta no permitida para sesion.rol → auditar(..., "denegada"); raise ToolError("[permisos] ...")
-    # 2. sesion.llamadas >= MAX_LLAMADAS_SESION → auditar(..., "limite"); raise ToolError("[sistema] ...")
-    #    si no: sesion.llamadas += 1
-    # 3. try: resultado = fn()
-    #    except ErrorDeEntrada as e:   auditar "entrada";     raise ToolError(f"[entrada] {e}") from None
-    #    except ErrorTransitorio as e: auditar "transitorio"; raise ToolError(f"[transitorio] {e}") from None
-    #    except ErrorDePermisos:       auditar "permisos";    raise ToolError("[permisos] operación no permitida")
-    #    except Exception:             auditar "sistema";     raise ToolError("[sistema] el sistema no está disponible")
-    # 4. auditar(..., "ok") y return resultado
-    # Provisorio hasta el Ejercicio 3: sin permisos, sin auditoría y sin traducir errores (cualquier error
-    # de operaciones.py le llega al cliente como un crash: "Error executing tool <nombre>").
-    return fn()
+    def rechazar(resultado: str, mensaje: str) -> ToolError:
+        auditar(sesion, herramienta, argumentos, resultado)
+        return ToolError(mensaje)
+
+    if herramienta not in herramientas_permitidas(sesion.rol):
+        raise rechazar("denegada", "[permisos] operación no permitida")
+    if sesion.llamadas >= MAX_LLAMADAS_SESION:
+        raise rechazar("limite", "[sistema] se alcanzó el tope de llamadas de la sesión")
+    sesion.llamadas += 1
+
+    try:
+        resultado = fn()
+    except ErrorDeEntrada as e:
+        raise rechazar("entrada", f"[entrada] {e}") from None
+    except ErrorTransitorio as e:
+        raise rechazar("transitorio", f"[transitorio] {e}") from None
+    except ErrorDePermisos:
+        raise rechazar("permisos", "[permisos] operación no permitida") from None      # sin el detalle
+    except Exception:  # noqa: BLE001 — fail closed: ningún error interno sale del server
+        logging.exception("falló la herramienta %s", herramienta)
+        raise rechazar("sistema", "[sistema] el sistema no está disponible") from None
+    auditar(sesion, herramienta, argumentos, "ok")
+    return resultado
 
 
 # ---------------------------------------------------------------------------
