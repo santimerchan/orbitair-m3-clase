@@ -90,9 +90,9 @@ def sesion_desde_entorno() -> Sesion:
 def herramientas_permitidas(rol: str) -> list[str]:
     """"consulta": las tres de lectura. "reembolsos": las de lectura que usa ese dominio (consultar_vuelo,
     consultar_reserva) + iniciar_reembolso. Cualquier otro rol: ninguna (fail closed)."""
-    # TODO (Ejercicio 3): un dict rol → lista de tools; rol desconocido → [] (fail closed).
-    # Provisorio hasta el Ejercicio 3: todos los roles ven todas las tools (TODAS).
-    return list(TODAS)
+    permisos = {"consulta": ["consultar_vuelo", "rastrear_valija", "consultar_reserva"],
+                "reembolsos": ["consultar_vuelo", "consultar_reserva", "iniciar_reembolso"]}
+    return permisos.get(rol, [])
 
 
 # ---------------------------------------------------------------------------
@@ -119,19 +119,29 @@ def ejecutar_auditado(sesion: Sesion, herramienta: str, argumentos: dict, fn: Ca
        cualquier otra → "[sistema] el sistema no está disponible".
     4. Auditar "ok" o el tipo de error, y devolver el resultado.
     """
-    # TODO (Ejercicio 3), en este orden:
-    # 1. herramienta no permitida para sesion.rol → auditar(..., "denegada"); raise ToolError("[permisos] ...")
-    # 2. sesion.llamadas >= MAX_LLAMADAS_SESION → auditar(..., "limite"); raise ToolError("[sistema] ...")
-    #    si no: sesion.llamadas += 1
-    # 3. try: resultado = fn()
-    #    except ErrorDeEntrada as e:   auditar "entrada";     raise ToolError(f"[entrada] {e}") from None
-    #    except ErrorTransitorio as e: auditar "transitorio"; raise ToolError(f"[transitorio] {e}") from None
-    #    except ErrorDePermisos:       auditar "permisos";    raise ToolError("[permisos] operación no permitida")
-    #    except Exception:             auditar "sistema";     raise ToolError("[sistema] el sistema no está disponible")
-    # 4. auditar(..., "ok") y return resultado
-    # Provisorio hasta el Ejercicio 3: sin permisos, sin auditoría y sin traducir errores (cualquier error
-    # de operaciones.py le llega al cliente como un crash: "Error executing tool <nombre>").
-    return fn()
+    def rechazar(resultado: str, mensaje: str) -> ToolError:
+        auditar(sesion, herramienta, argumentos, resultado)
+        return ToolError(mensaje)
+
+    if herramienta not in herramientas_permitidas(sesion.rol):
+        raise rechazar("denegada", "[permisos] operación no permitida")
+    if sesion.llamadas >= MAX_LLAMADAS_SESION:
+        raise rechazar("limite", "[sistema] se alcanzó el tope de llamadas de la sesión")
+    sesion.llamadas += 1
+
+    try:
+        resultado = fn()
+    except ErrorDeEntrada as e:
+        raise rechazar("entrada", f"[entrada] {e}") from None
+    except ErrorTransitorio as e:
+        raise rechazar("transitorio", f"[transitorio] {e}") from None
+    except ErrorDePermisos:
+        raise rechazar("permisos", "[permisos] operación no permitida") from None      # sin el detalle
+    except Exception:  # noqa: BLE001 — fail closed: ningún error interno sale del server
+        logging.exception("falló la herramienta %s", herramienta)
+        raise rechazar("sistema", "[sistema] el sistema no está disponible") from None
+    auditar(sesion, herramienta, argumentos, "ok")
+    return resultado
 
 
 # ---------------------------------------------------------------------------
@@ -209,15 +219,15 @@ def registrar_consultar_vuelo(server: MCPServer, sesion: Sesion) -> None:
     - El cuerpo: `ejecutar_auditado(sesion, "consultar_vuelo", {...}, lambda: operaciones.consultar_vuelo(...))`.
     Ojo: `pasajero_id` NO es parámetro (y consultar_vuelo es información pública: no lo necesita).
     """
-    # TODO (Ejercicio 1):
-    # @server.tool(annotations=ToolAnnotations(readOnlyHint=True))
-    # def consultar_vuelo(codigo_vuelo: CodigoVuelo,
-    #                     fecha: Annotated[str | None, Field(description="Fecha AAAA-MM-DD...", max_length=10)] = None
-    #                     ) -> EstadoVuelo:
-    #     """<la descripción para el modelo: qué devuelve y cuándo usarla>"""
-    #     return ejecutar_auditado(sesion, "consultar_vuelo", {"codigo_vuelo": codigo_vuelo, "fecha": fecha},
-    #                              lambda: operaciones.consultar_vuelo(codigo_vuelo, fecha))
-    raise NotImplementedError("Ejercicio 1: la tool consultar_vuelo")
+    @server.tool(annotations=ToolAnnotations(readOnlyHint=True))
+    def consultar_vuelo(codigo_vuelo: CodigoVuelo,
+                        fecha: Annotated[str | None, Field(description="Fecha AAAA-MM-DD. Omitir si no se conoce.",
+                                                           max_length=10)] = None) -> EstadoVuelo:
+        """Estado actual de un vuelo de OrbitAir: horarios programado y estimado, demora, causa y aviso de
+        cancelación. Usarla siempre que el pasajero pregunte por un vuelo concreto, antes de responder sobre
+        demoras o cancelaciones."""
+        return ejecutar_auditado(sesion, "consultar_vuelo", {"codigo_vuelo": codigo_vuelo, "fecha": fecha},
+                                 lambda: operaciones.consultar_vuelo(codigo_vuelo, fecha))
 
 
 def registrar_herramientas(server: MCPServer, sesion: Sesion) -> list[str]:
@@ -275,13 +285,21 @@ def registrar_politicas(server: MCPServer, sesion: Sesion) -> None:
     - estático `pasajero://sesion` (JSON): el pasajero de ESTA sesión (id, nombre, socio Plus). Un resource
       también depende de la sesión.
     """
-    # TODO (Ejercicio 1):
-    # docs = {d.codigo: d for d in cargar_documentos()}
-    # @server.resource("politica://{codigo}", mime_type="text/markdown")
-    # def politica(codigo: str) -> str:   docstring; código desconocido → ValueError; si no → docs[codigo].texto
-    # @server.resource("pasajero://sesion", mime_type="application/json")
-    # def pasajero_de_la_sesion() -> str: json.dumps({"id", "nombre", "socio_plus"}) de operaciones.pasajero(...)
-    raise NotImplementedError("Ejercicio 1: los resources")
+    docs = {d.codigo: d for d in cargar_documentos()}
+
+    @server.resource("politica://{codigo}", mime_type="text/markdown")
+    def politica(codigo: str) -> str:
+        """Documento de política de OrbitAir completo, por su código (ej. POL-EQ-01)."""
+        if codigo not in docs:
+            raise ValueError(f"No existe la política '{codigo}'. Códigos válidos: {', '.join(sorted(docs))}.")
+        return docs[codigo].texto
+
+    @server.resource("pasajero://sesion", mime_type="application/json")
+    def pasajero_de_la_sesion() -> str:
+        """El pasajero de esta sesión: id, nombre y si es socio Plus."""
+        p = operaciones.pasajero(sesion.pasajero_id)
+        return json.dumps({"id": p["id"], "nombre": p["nombre"], "socio_plus": bool(p["socio_plus"])},
+                          ensure_ascii=False)
 
 
 # ---------------------------------------------------------------------------
@@ -294,14 +312,19 @@ def registrar_prompts(server: MCPServer, sesion: Sesion) -> None:
     - `seguimiento_reembolso(codigo_reserva)`: estado de los reembolsos de la reserva y plazo de acreditación
       según su medio de pago (POL-RE-01 §6).
     """
-    # TODO (Ejercicio 1):
-    # @server.prompt()
-    # def reclamo_equipaje(pir: Annotated[str, Field(description="Número PIR, ej. LIM-48213.")]) -> str:
-    #     """<descripción>"""
-    #     return f"Mi valija tiene el reporte PIR {pir}. Consultá su estado y, según ... (POL-EQ-01) ..."
-    # @server.prompt()
-    # def seguimiento_reembolso(codigo_reserva: ...) -> str: ...
-    raise NotImplementedError("Ejercicio 1: los prompts")
+    @server.prompt()
+    def reclamo_equipaje(pir: Annotated[str, Field(description="Número PIR, ej. LIM-48213.")]) -> str:
+        """Reclamar por una valija con reporte PIR."""
+        return (f"Mi valija tiene el reporte PIR {pir}. Consultá su estado y, según la política de equipaje "
+                "(POL-EQ-01), armame el reclamo: gastos de primera necesidad que me cubren, plazos y documentación "
+                "que tengo que presentar.")
+
+    @server.prompt()
+    def seguimiento_reembolso(
+            codigo_reserva: Annotated[str, Field(description="Código de reserva de 6 caracteres, ej. M4TR88.")]) -> str:
+        """Hacer seguimiento de los reembolsos de una reserva."""
+        return (f"Quiero saber en qué estado están los reembolsos de mi reserva {codigo_reserva} y en qué plazo se "
+                "acreditan según mi medio de pago (POL-RE-01 §6).")
 
 
 # ---------------------------------------------------------------------------

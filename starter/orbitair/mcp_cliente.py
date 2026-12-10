@@ -60,8 +60,7 @@ class HerramientaMCP:
 def spec_openai(h: HerramientaMCP) -> dict:
     """{"type": "function", "function": {"name", "description", "parameters"}} con el inputSchema del server
     como `parameters`. Es la misma forma que `_spec` de tools.py (C1): el modelo no se entera del cambio."""
-    # TODO (Ejercicio 2): return {"type": "function", "function": {"name": ..., "description": ..., "parameters": ...}}
-    raise NotImplementedError("Ejercicio 2: de la tool MCP a la spec del modelo")
+    return {"type": "function", "function": {"name": h.nombre, "description": h.descripcion, "parameters": h.schema}}
 
 
 class ClienteMCP:
@@ -171,13 +170,23 @@ class ClienteMCP:
         El texto del resultado está en `r.content` (bloques con `.text`).
         Registrar en `self.llamadas` (nombre, segundos) cada llamada.
         """
-        # TODO (Ejercicio 2):
-        # t0 = time.perf_counter(); r = self._rpc("call_tool", nombre, argumentos)
-        # self.llamadas.append((nombre, time.perf_counter() - t0))
-        # texto = "".join(c.text for c in r.content if hasattr(c, "text"))
-        # sin error → r.structured_content si no es None; si no, json.loads(texto) if texto else {}
-        # con error → detalle = re.sub(r"^Error executing tool \w+: ", "", texto) y lanzar según la tabla del docstring
-        raise NotImplementedError("Ejercicio 2: tools/call y los errores tipados")
+        t0 = time.perf_counter()
+        r = self._rpc("call_tool", nombre, argumentos)
+        self.llamadas.append((nombre, time.perf_counter() - t0))
+        texto = "".join(c.text for c in r.content if hasattr(c, "text"))
+        if not r.is_error:
+            if r.structured_content is not None:
+                return r.structured_content
+            return json.loads(texto) if texto else {}
+
+        detalle = re.sub(r"^Error executing tool \w+: ", "", texto)
+        if "[transitorio]" in texto:
+            raise ErrorTransitorio(detalle.replace("[transitorio] ", ""))
+        if "[entrada]" in texto or "validation error" in texto or texto.startswith("Unknown tool"):
+            raise ErrorDeEntrada(detalle.replace("[entrada] ", ""))
+        if "[permisos]" in texto:
+            raise ErrorDePermisos(detalle)
+        raise ErrorDelSistema(detalle)
 
 
 # ---------------------------------------------------------------------------
