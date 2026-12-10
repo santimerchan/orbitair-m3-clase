@@ -209,15 +209,15 @@ def registrar_consultar_vuelo(server: MCPServer, sesion: Sesion) -> None:
     - El cuerpo: `ejecutar_auditado(sesion, "consultar_vuelo", {...}, lambda: operaciones.consultar_vuelo(...))`.
     Ojo: `pasajero_id` NO es parámetro (y consultar_vuelo es información pública: no lo necesita).
     """
-    # TODO (Ejercicio 1):
-    # @server.tool(annotations=ToolAnnotations(readOnlyHint=True))
-    # def consultar_vuelo(codigo_vuelo: CodigoVuelo,
-    #                     fecha: Annotated[str | None, Field(description="Fecha AAAA-MM-DD...", max_length=10)] = None
-    #                     ) -> EstadoVuelo:
-    #     """<la descripción para el modelo: qué devuelve y cuándo usarla>"""
-    #     return ejecutar_auditado(sesion, "consultar_vuelo", {"codigo_vuelo": codigo_vuelo, "fecha": fecha},
-    #                              lambda: operaciones.consultar_vuelo(codigo_vuelo, fecha))
-    raise NotImplementedError("Ejercicio 1: la tool consultar_vuelo")
+    @server.tool(annotations=ToolAnnotations(readOnlyHint=True))
+    def consultar_vuelo(codigo_vuelo: CodigoVuelo,
+                        fecha: Annotated[str | None, Field(description="Fecha AAAA-MM-DD. Omitir si no se conoce.",
+                                                           max_length=10)] = None) -> EstadoVuelo:
+        """Estado actual de un vuelo de OrbitAir: horarios programado y estimado, demora, causa y aviso de
+        cancelación. Usarla siempre que el pasajero pregunte por un vuelo concreto, antes de responder sobre
+        demoras o cancelaciones."""
+        return ejecutar_auditado(sesion, "consultar_vuelo", {"codigo_vuelo": codigo_vuelo, "fecha": fecha},
+                                 lambda: operaciones.consultar_vuelo(codigo_vuelo, fecha))
 
 
 def registrar_herramientas(server: MCPServer, sesion: Sesion) -> list[str]:
@@ -275,13 +275,21 @@ def registrar_politicas(server: MCPServer, sesion: Sesion) -> None:
     - estático `pasajero://sesion` (JSON): el pasajero de ESTA sesión (id, nombre, socio Plus). Un resource
       también depende de la sesión.
     """
-    # TODO (Ejercicio 1):
-    # docs = {d.codigo: d for d in cargar_documentos()}
-    # @server.resource("politica://{codigo}", mime_type="text/markdown")
-    # def politica(codigo: str) -> str:   docstring; código desconocido → ValueError; si no → docs[codigo].texto
-    # @server.resource("pasajero://sesion", mime_type="application/json")
-    # def pasajero_de_la_sesion() -> str: json.dumps({"id", "nombre", "socio_plus"}) de operaciones.pasajero(...)
-    raise NotImplementedError("Ejercicio 1: los resources")
+    docs = {d.codigo: d for d in cargar_documentos()}
+
+    @server.resource("politica://{codigo}", mime_type="text/markdown")
+    def politica(codigo: str) -> str:
+        """Documento de política de OrbitAir completo, por su código (ej. POL-EQ-01)."""
+        if codigo not in docs:
+            raise ValueError(f"No existe la política '{codigo}'. Códigos válidos: {', '.join(sorted(docs))}.")
+        return docs[codigo].texto
+
+    @server.resource("pasajero://sesion", mime_type="application/json")
+    def pasajero_de_la_sesion() -> str:
+        """El pasajero de esta sesión: id, nombre y si es socio Plus."""
+        p = operaciones.pasajero(sesion.pasajero_id)
+        return json.dumps({"id": p["id"], "nombre": p["nombre"], "socio_plus": bool(p["socio_plus"])},
+                          ensure_ascii=False)
 
 
 # ---------------------------------------------------------------------------
@@ -294,14 +302,19 @@ def registrar_prompts(server: MCPServer, sesion: Sesion) -> None:
     - `seguimiento_reembolso(codigo_reserva)`: estado de los reembolsos de la reserva y plazo de acreditación
       según su medio de pago (POL-RE-01 §6).
     """
-    # TODO (Ejercicio 1):
-    # @server.prompt()
-    # def reclamo_equipaje(pir: Annotated[str, Field(description="Número PIR, ej. LIM-48213.")]) -> str:
-    #     """<descripción>"""
-    #     return f"Mi valija tiene el reporte PIR {pir}. Consultá su estado y, según ... (POL-EQ-01) ..."
-    # @server.prompt()
-    # def seguimiento_reembolso(codigo_reserva: ...) -> str: ...
-    raise NotImplementedError("Ejercicio 1: los prompts")
+    @server.prompt()
+    def reclamo_equipaje(pir: Annotated[str, Field(description="Número PIR, ej. LIM-48213.")]) -> str:
+        """Reclamar por una valija con reporte PIR."""
+        return (f"Mi valija tiene el reporte PIR {pir}. Consultá su estado y, según la política de equipaje "
+                "(POL-EQ-01), armame el reclamo: gastos de primera necesidad que me cubren, plazos y documentación "
+                "que tengo que presentar.")
+
+    @server.prompt()
+    def seguimiento_reembolso(
+            codigo_reserva: Annotated[str, Field(description="Código de reserva de 6 caracteres, ej. M4TR88.")]) -> str:
+        """Hacer seguimiento de los reembolsos de una reserva."""
+        return (f"Quiero saber en qué estado están los reembolsos de mi reserva {codigo_reserva} y en qué plazo se "
+                "acreditan según mi medio de pago (POL-RE-01 §6).")
 
 
 # ---------------------------------------------------------------------------
