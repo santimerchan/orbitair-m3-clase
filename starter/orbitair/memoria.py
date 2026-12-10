@@ -53,12 +53,10 @@ def recortar_historial(mensajes: list[dict], max_tokens: int) -> list[dict]:
     - Se descartan turnos completos (ver `turnos()`), así nunca queda un `tool` sin su `assistant`.
     - El último turno se conserva siempre, aunque solo ya supere el límite.
     """
-    # TODO:
-    # grupos = turnos(mensajes)
-    # mientras haya más de un turno y contar_tokens(<todos los mensajes de los grupos>) > max_tokens:
-    #     descartar el turno más viejo
-    # devolver los mensajes de los turnos que quedaron, aplanados
-    raise NotImplementedError("Ejercicio 5: recortar el historial por turnos")
+    grupos = turnos(mensajes)
+    while len(grupos) > 1 and contar_tokens([m for g in grupos for m in g]) > max_tokens:
+        grupos.pop(0)
+    return [m for g in grupos for m in g]
 
 
 def recortar_ingenuo(mensajes: list[dict], max_mensajes: int) -> list[dict]:
@@ -101,9 +99,20 @@ def extraer_hechos(mensajes: list[dict]) -> dict[str, dict]:
     - iniciar_reembolso creado     → "reembolso:<id>":   {id, reserva, estado, monto_usd}
     Usar `observaciones(mensajes)` (cada una con .nombre, .args, .contenido, .error).
     """
-    # TODO: recorrer observaciones(mensajes); saltear las que tienen .error; según .nombre y .contenido,
-    # guardar hechos[clave] = {...} con los campos del docstring (la última observación pisa a las anteriores).
-    raise NotImplementedError("Ejercicio 5: extraer hechos para la memoria de largo plazo")
+    hechos: dict[str, dict] = {}
+    for o in observaciones(mensajes):
+        c = o.contenido
+        if o.error:
+            continue
+        if o.nombre == "rastrear_valija" and c.get("encontrada"):
+            hechos[f"valija:{c['codigo']}"] = {k: c[k] for k in ("codigo", "vuelo", "estado", "pir", "actualizado")}
+        elif o.nombre == "consultar_vuelo" and c.get("encontrado"):
+            hechos[f"vuelo:{c['codigo']}"] = {k: c[k] for k in ("codigo", "fecha", "estado", "demora_min")}
+        elif o.nombre == "consultar_reserva" and c.get("encontrada"):
+            hechos[f"reserva:{c['codigo']}"] = {"codigo": c["codigo"], "vuelos": [v["codigo"] for v in c["vuelos"]]}
+        elif o.nombre == "iniciar_reembolso" and c.get("creado"):
+            hechos[f"reembolso:{c['id']}"] = {k: c[k] for k in ("id", "reserva", "estado", "monto_usd")}
+    return hechos
 
 
 class MemoriaLargoPlazo:

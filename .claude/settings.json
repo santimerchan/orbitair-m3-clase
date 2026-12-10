@@ -1,5 +1,10 @@
 {
   "permissions": {
-    "deny": ["Read(./.env)", "Read(./src/**)", "Edit(./src/**)", "Bash"]
+    "deny": [
+      "Read(./.env)", "Read(./src/**)", "Edit(./src/**)",
+      "Bash(*.env*)", "Bash(*src/*)",
+      "Bash(uv run starter/c*)", "Bash(python starter/c*)", "Bash(python3 starter/c*)"
+    ],
+    "ask": ["Bash"]
   }
 }

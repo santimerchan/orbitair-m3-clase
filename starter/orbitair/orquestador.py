@@ -112,13 +112,22 @@ def validar_ruteo(propuestas: object, consulta: str) -> tuple[list[dict], list[d
     - Sin ninguna válida (o si `propuestas` no es una lista): [{"dominio": "otros", "tarea": consulta}].
       Fail closed: lo que no se entiende no se manda a un worker a improvisar.
     """
-    # TODO:
-    # validas: dict[dominio, intención] (para unir los repetidos) · descartadas: list (si no es lista: [propuestas])
-    # por cada p: si no es dict, o p["dominio"] no está en (*DOMINIOS, "otros"), o p["tarea"] no es str → descartar
-    #             si el dominio ya está → validas[d]["tarea"] += " · " + p["tarea"]; si no → agregarlo
-    # si hay "otros" y algún otro dominio → descartar "otros"
-    # return list(validas.values()) or [{"dominio": "otros", "tarea": consulta}], descartadas
-    raise NotImplementedError("Ejercicio 2: validar la salida del router")
+    if not isinstance(propuestas, list):
+        return [{"dominio": "otros", "tarea": consulta}], [propuestas]
+    validas: dict[str, dict] = {}
+    descartadas: list = []
+    for p in propuestas:
+        if not isinstance(p, dict) or p.get("dominio") not in (*DOMINIOS, "otros") or not isinstance(p.get("tarea"), str):
+            descartadas.append(p)
+            continue
+        dominio = p["dominio"]
+        if dominio in validas:
+            validas[dominio]["tarea"] += " · " + p["tarea"]
+        else:
+            validas[dominio] = {"dominio": dominio, "tarea": p["tarea"]}
+    if "otros" in validas and len(validas) > 1:
+        descartadas.append(validas.pop("otros"))
+    return list(validas.values()) or [{"dominio": "otros", "tarea": consulta}], descartadas
 
 
 def rutear(consulta: str) -> Ruteo:
@@ -127,14 +136,12 @@ def rutear(consulta: str) -> Ruteo:
     Mensajes: system SISTEMA_ROUTER + user con la consulta. Tomar `argumentos["intenciones"]` de la primera
     tool_call (si no hay, None), validarlas con `validar_ruteo` y devolver el Ruteo con la RespuestaLLM.
     """
-    # TODO:
-    # r = completar_con_tools([{"role": "system", "content": SISTEMA_ROUTER}, {"role": "user", "content": consulta}],
-    #                         [spec_router()], tool_choice={"type": "function", "function": {"name": "rutear_consulta"}},
-    #                         max_tokens=300)
-    # propuestas = r.tool_calls[0].argumentos.get("intenciones") if r.tool_calls else None
-    # validas, descartadas = validar_ruteo(propuestas, consulta)
-    # return Ruteo(validas, r, descartadas)
-    raise NotImplementedError("Ejercicio 2: routing por intención")
+    r = completar_con_tools([{"role": "system", "content": SISTEMA_ROUTER}, {"role": "user", "content": consulta}],
+                            [spec_router()], tool_choice={"type": "function", "function": {"name": "rutear_consulta"}},
+                            max_tokens=300)
+    propuestas = r.tool_calls[0].argumentos.get("intenciones") if r.tool_calls else None
+    validas, descartadas = validar_ruteo(propuestas, consulta)
+    return Ruteo(validas, r, descartadas)
 
 
 # ---------------------------------------------------------------------------
@@ -276,12 +283,12 @@ def asignar_workers(s: EstadoOrquestador) -> list[Send] | str:
       pasajero_id, nombre y t0 del estado. Cada Send es una ejecución del nodo `worker` con SU estado;
       LangGraph corre todos los Send del mismo paso en paralelo.
     """
-    # TODO:
-    # intenciones = las de s["intenciones"] cuyo dominio está en DOMINIOS
-    # sin intenciones → return "fuera_de_alcance"
-    # return [Send("worker", {"dominio": ..., "tarea": ..., "consulta": s["consulta"], "pasajero_id": s["pasajero_id"],
-    #                         "nombre": s.get("nombre", ""), "t0": s["t0"]}) for i in intenciones]
-    raise NotImplementedError("Ejercicio 3: fan-out con Send")
+    intenciones = [i for i in s["intenciones"] if i["dominio"] in DOMINIOS]
+    if not intenciones:
+        return "fuera_de_alcance"
+    return [Send("worker", {"dominio": i["dominio"], "tarea": i["tarea"], "consulta": s["consulta"],
+                            "pasajero_id": s["pasajero_id"], "nombre": s.get("nombre", ""), "t0": s["t0"]})
+            for i in intenciones]
 
 
 def ruta_en_serie(s: EstadoOrquestador) -> str:
@@ -302,15 +309,19 @@ def construir_orquestador(cfg: ConfigOrquestador | None = None, checkpointer=Non
       (rutear ─→ workers_en_serie | fuera_de_alcance; workers_en_serie → sintetizar).
     Ojo: con Send, `add_conditional_edges` necesita la lista de destinos posibles: ["worker", "fuera_de_alcance"].
     """
-    # TODO:
-    # cfg = cfg or ConfigOrquestador(); nodos = crear_nodos(cfg)
-    # ejecutor = "worker" si cfg.paralelo, si no "workers_en_serie"
-    # g = StateGraph(EstadoOrquestador); add_node de "rutear", ejecutor, "sintetizar", "fuera_de_alcance"
-    # g.add_edge(START, "rutear")
-    # g.add_conditional_edges("rutear", asignar_workers (o ruta_en_serie), [ejecutor, "fuera_de_alcance"])
-    # g.add_edge(ejecutor, "sintetizar"); g.add_edge("sintetizar", END); g.add_edge("fuera_de_alcance", END)
-    # return g.compile(checkpointer=checkpointer)
-    raise NotImplementedError("Ejercicio 3: armar el orquestador")
+    cfg = cfg or ConfigOrquestador()
+    nodos = crear_nodos(cfg)
+    ejecutor = "worker" if cfg.paralelo else "workers_en_serie"
+    g = StateGraph(EstadoOrquestador)
+    for nombre in ("rutear", ejecutor, "sintetizar", "fuera_de_alcance"):
+        g.add_node(nombre, nodos[nombre])
+    g.add_edge(START, "rutear")
+    g.add_conditional_edges("rutear", asignar_workers if cfg.paralelo else ruta_en_serie,
+                            [ejecutor, "fuera_de_alcance"])
+    g.add_edge(ejecutor, "sintetizar")
+    g.add_edge("sintetizar", END)
+    g.add_edge("fuera_de_alcance", END)
+    return g.compile(checkpointer=checkpointer)
 
 
 # ---------------------------------------------------------------------------

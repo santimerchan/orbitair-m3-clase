@@ -98,13 +98,20 @@ class AgenteWorker(Agente):
         - Pasar por `ejecutar_con_triage(fn, dormir=dormir)`, como cualquier herramienta.
         - Devolver {"fragmentos": [...]} (el mismo contrato que en C1-C2).
         """
-        # TODO:
-        # if tc.nombre != "buscar_politica": return super().ejecutar(tc, dormir)
-        # def buscar() -> dict:
-        #     validar: sólo la clave "consulta", string no vacío (si no → raise ErrorDeEntrada("..."))
-        #     return {"fragmentos": retrieval.buscar(consulta, documentos=self.documentos, modo=self.retrieval_modo)}
-        # return ejecutar_con_triage(buscar, dormir=dormir)
-        raise NotImplementedError("Ejercicio 1: buscar_politica filtrada por documento")
+        if tc.nombre != "buscar_politica":
+            return super().ejecutar(tc, dormir)
+
+        def buscar() -> dict:
+            sobrantes = set(tc.argumentos) - {"consulta"}
+            if sobrantes:
+                raise ErrorDeEntrada(f"'buscar_politica' no acepta los argumentos {sorted(sobrantes)}. "
+                                     f"Acepta: ['consulta'].")
+            consulta = tc.argumentos.get("consulta")
+            if not isinstance(consulta, str) or not consulta.strip():
+                raise ErrorDeEntrada("'buscar_politica' necesita 'consulta': un texto no vacío.")
+            return {"fragmentos": retrieval.buscar(consulta, documentos=self.documentos, modo=self.retrieval_modo)}
+
+        return ejecutar_con_triage(buscar, dormir=dormir)
 
 
 # ---------------------------------------------------------------------------
@@ -119,9 +126,10 @@ def config_worker(dominio: str | None, acciones: bool = False, retrieval_modo: s
     el corpus. Es el agente único de C2 con el mismo retrieval que los workers, para comparar arquitecturas
     sin mezclar otra variable.
     """
-    # TODO:
-    # dominio None → herramientas = list(HERRAMIENTAS_C1)
-    # si no: d = DOMINIOS[dominio]; herramientas = [*d.herramientas, "buscar_politica", *(d.acciones si acciones)]
-    # return ConfigAgente(herramientas=herramientas,
-    #                     fabrica=partial(AgenteWorker, dominio=dominio, retrieval_modo=retrieval_modo))
-    raise NotImplementedError("Ejercicio 1: la configuración del worker")
+    if dominio is None:
+        herramientas = list(HERRAMIENTAS_C1)
+    else:
+        d = DOMINIOS[dominio]
+        herramientas = [*d.herramientas, "buscar_politica", *(d.acciones if acciones else ())]
+    return ConfigAgente(herramientas=herramientas,
+                        fabrica=partial(AgenteWorker, dominio=dominio, retrieval_modo=retrieval_modo))
